@@ -1,0 +1,70 @@
+# =============================================================================
+# config_disp.yaml — Template for OPERA DISP-S1 (L3) workflow (Workflow 3).
+#
+# Usage
+# -----
+# 1. Copy this file to your project root as config_disp.yaml
+# 2. Fill in REQUIRED fields (marked with <<REQUIRED>>)
+# 3. Run scripts with: --config config_disp.yaml
+# =============================================================================
+
+# --- ASF granule search ------------------------------------------------------
+search:
+  # WKT bounding polygon (lon lat order, closed ring)
+  polygon: "POLYGON((<lon_min> <lat_min>,<lon_max> <lat_min>,<lon_max> <lat_max>,<lon_min> <lat_max>,<lon_min> <lat_min>))"
+                        # <<REQUIRED>>
+  start_time: "2016-01-01T00:00:00Z"   # <<REQUIRED: first DISP date to consider>>
+  end_time:   "2030-01-01T23:59:59Z"
+  processingLevel: "DISP-S1"
+  product_name:    "OPERA-S1"
+
+  # Relative orbit numbers to download (comma-separated integers or YAML list)
+  paths: "64, 71"       # <<REQUIRED>>
+
+  # Frame IDs to keep (burst IDs, e.g. F09157).  Use "all" to keep every frame.
+  # Get IDs from:  python3 -m insar_workflow.workflows.disp_opera.map_opera_frames --config config_disp.yaml
+  frame: all            # e.g. [F09157, F11115] or "all"
+
+  # Set to true to also download TROPO-ZENITH products for delay correction
+  download_tropo: false
+
+# --- Download settings -------------------------------------------------------
+download:
+  output_directory: "data/insar/opera_disp"   # <<REQUIRED: where .nc files land>>
+  nproc: 4                                    # parallel download workers
+
+# --- Processing (stack build + analysis) -------------------------------------
+processing:
+  reference_date: "first"       # "first" = use earliest date as zero reference
+
+  # Frame filter (subset of search.frame; or "all")
+  frame: all
+
+  # Temporal subset for analysis (can be tighter than search dates)
+  start_time: null              # e.g. "2019-01-01"
+  end_time:   null
+
+  # Coherence / quality threshold for masking poor-quality pixels
+  quality_threshold: 0.7
+
+  # Output directory for results
+  output_dir: "results/outputs/disp_opera"
+
+  # Run tag (sub-directory label; useful for comparing parameter sets)
+  run_tag: "run01"
+
+# --- Plotting ----------------------------------------------------------------
+plotting:
+  coherence:
+    vmin: 0.0
+    vmax: 1.0
+  velocity:
+    vmin: -15   # mm/yr
+    vmax:  15
+  seasonal_amplitude:
+    vmin: 0
+    vmax: 20    # mm
+  # Point time-series extraction (lon, lat pairs)
+  points: []    # e.g. [[-117.45, 35.72], [-117.60, 35.81]]
+  basemap: "World_Shaded_Relief"
+  padding: 0.1  # fractional padding around AOI on maps

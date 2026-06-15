@@ -1,0 +1,42 @@
+# Data and model outputs
+data/
+results/
+*.h5
+*.he5
+*.tif
+*.tiff
+*.dat
+*.zarr/
+*.nc
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.installed.cfg
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

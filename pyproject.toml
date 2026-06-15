@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "insar_workflow"
+version = "0.1.0"
+description = "Generalized InSAR time-series processing library (Dolphin/ISCE2/OPERA DISP)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+dependencies = [
+    "numpy>=1.20",
+    "scipy",
+    "pandas",
+    "h5py",
+    "shapely>=2.0",
+    "pyproj",
+    "rasterio",
+    "gdal",
+    "geopandas",
+    "dolphin",
+    "pyyaml",
+    "python-dateutil",
+    "matplotlib",
+    "asf_search>=6.0",
+    "requests",
+    "xarray",
+    "zarr",
+    "netCDF4",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+gpu = ["cupy-cuda12x"]
+dev = ["pytest", "black", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["insar_workflow*"]
+
+[project.scripts]
+# Convenience CLI entry-points (all read config.yaml from CWD)
+insar-setup-dolphin   = "insar_workflow.workflows.cslc_dolphin.setup_dolphin:setup_dolphin_config"
+insar-setup-isce      = "insar_workflow.workflows.slc_isce.setup_stack:main"
+insar-download-cslc   = "insar_workflow.workflows.cslc_dolphin.download_cslc_stack:main"
+insar-download-disp   = "insar_workflow.workflows.disp_opera.download_opera_disp:main"
+insar-process-disp    = "insar_workflow.workflows.disp_opera.process_opera_disp_stack:main"
+insar-get-dem         = "insar_workflow.common.get_dem:main"

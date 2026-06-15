@@ -1,0 +1,137 @@
+# =============================================================================
+# config.yaml — Template for CSLC/Dolphin + MintPy workflow (Workflow 2)
+#               and SLC/ISCE2 stack workflow (Workflow 1).
+#
+# Usage
+# -----
+# 1. Copy this file to your project root as config.yaml
+# 2. Fill in REQUIRED fields (marked with <<REQUIRED>>)
+# 3. Adjust optional parameters as needed
+# 4. Run scripts from the project root (the directory containing config.yaml)
+# =============================================================================
+
+# --- Global constants --------------------------------------------------------
+constants:
+  DEFAULT_DPI: 300
+  PROJECT_CRS: EPSG:4326
+
+# --- Unwrapping method -------------------------------------------------------
+# Options:
+#   snaphu  — Dolphin runs SNAPHU internally (run_unwrap: true in dolphin config)
+#   pdcnf   — PD-CNF GPU solver runs offline after Dolphin phase-linking
+#   icu     — ISCE2 ICU unwrapper (ISCE-only; ignored by Dolphin)
+#   none    — Skip unwrapping (phase-linking only; no MintPy)
+unwrapping:
+  method: snaphu  # <<REQUIRED: snaphu | pdcnf | icu | none>>
+
+# --- Relative paths (all relative to this config.yaml's parent dir) ----------
+paths:
+  data_raw:        data/raw
+  data_processed:  data/insar
+  data_temp:       data/temp
+  results_figures: results/figures
+  results_outputs: results/outputs
+  orbit_dir:       data/orbits   # Sentinel-1 precise orbit files (.EOF)
+  dem_dir:         data/DEM      # COP-DEM GLO-30 (.dem file inside)
+
+# --- ASF search (Sentinel-1 BURST granules for ISCE2 / CSLC downloads) ------
+asf_search:
+  polygon: "POLYGON((<lon_min> <lat_min>,<lon_max> <lat_min>,<lon_max> <lat_max>,<lon_min> <lat_max>,<lon_min> <lat_min>))"
+                # <<REQUIRED: WKT polygon bounding your study area (lon lat order)>>
+  start: "2015-01-01T00:00:00Z"   # <<REQUIRED: ISO 8601 start date>>
+  end:   "2025-12-31T23:59:59Z"   # <<REQUIRED: ISO 8601 end date>>
+  platform:        "Sentinel-1"
+  processingLevel: "BURST"
+  beamMode:        "IW"
+  flightDirection: null           # null = both ascending + descending; or "ASCENDING" / "DESCENDING"
+  parallel_downloads: 4
+
+# =============================================================================
+# WORKFLOW 2: CSLC / Dolphin + MintPy
+# =============================================================================
+dolphin:
+  # Relative orbit numbers to process (comma-separated integers)
+  # Derive from your ASF search results: unique relativePath values
+  paths: "64, 71"               # <<REQUIRED: e.g. "64" or "64, 71, 115">>
+
+  # WKT polygon for Dolphin spatial subset (can be tighter than asf_search.polygon)
+  polygon: "POLYGON((<lon_min> <lat_min>,<lon_max> <lat_min>,<lon_max> <lat_max>,<lon_min> <lat_max>,<lon_min> <lat_min>))"
+                                # <<REQUIRED: same or subset of asf_search.polygon>>
+
+  # Date filter (narrow to reduce compute; null = use all downloaded CSLCs)
+  date_start: null              # e.g. "2019-07-01"
+  date_end:   null              # e.g. "2023-12-31"
+
+  # UTM zone for output raster (find from https://epsg.io or proj.org)
+  utm_epsg: 32611               # <<REQUIRED: UTM zone EPSG code for your AOI>>
+
+  # Output pixel spacing multiplier relative to native CSLC resolution (~20m)
+  strides:
+    x: 6    # 6 × 20m ≈ 120m ground spacing
+    y: 3    # 3 × 20m ≈  60m ground spacing
+
+  # Input data directory (where download_cslc_stack.py saves .h5 files)
+  data_dir: data/sar/opera_cslc
+
+  # Tracks to exclude from processing (e.g. partial coverage tracks)
+  exclude_tracks: []            # e.g. ["T166"]
+
+  # Output directories
+  configs_dir: results/configs
+  work_dir:    results/dolphin
+
+  # Hardware
+  gpu_enabled:       true
+  n_parallel_bursts: 1
+  block_shape:       [256, 256]
+  threads_per_worker: 2
+
+  # Persistent Scatterer detection
+  amp_dispersion_threshold: 0.25  # lower = fewer, higher quality PS pixels
+
+  # Phase linking (EVD/MLE on SHP neighborhoods)
+  phase_linking:
+    ministack_size:           15    # dates per ministack; reduce if memory limited
+    max_num_compressed:       10
+    half_window:
+      y: 7
+      x: 14
+    use_evd:                  false # true = EVD (fast); false = MLE (more robust)
+    beta:                     0.0
+    zero_correlation_threshold: 0.0
+    shp_method:               glrt  # glrt | ks | rect | diagonal
+    shp_alpha:                0.001
+
+  # Time-series inversion (inside Dolphin, optional; MintPy is the primary path)
+  timeseries_correlation_threshold: 0.2
+  timeseries_block_shape:         [256, 256]
+  timeseries_num_parallel_blocks: 4
+
+  # Tracks to run PD-CNF offline unwrapping on (requires unwrapping.method: pdcnf)
+  # Leave empty to default to all tracks in dolphin.paths
+  pdcnf_unwrap_tracks: ""
+
+# =============================================================================
+# MINTPY (time-series inversion & velocity estimation)
+# Applied to results/configs/mintpy_config_T*.txt by sync_mintpy_from_config.py
+# =============================================================================
+mintpy:
+  date_start: null              # MintPy network start date  (null = no filter)
+  date_end:   null              # MintPy network end date    (null = no filter)
+  network_min_coherence:   0.4  # Minimum coherence for network edges
+  network_coherence_based: "no" # "yes" = drop low-coherence pairs; "no" = keep all
+  compute_cluster:   local      # local | dask
+  num_worker:        4
+
+# =============================================================================
+# WORKFLOW 1: SLC / ISCE2 Stack
+# =============================================================================
+isce:
+  swaths:                "2 3"  # IW sub-swaths to process (space-separated)
+  azimuth_looks:         3
+  range_looks:           9
+  filter_strength:       0.5
+  esd_coherence_threshold: 0.85
+  snr_threshold:         10
+  polarization:          "vv"
+  unwrapper_method:      snaphu  # snaphu | icu (overridden by unwrapping.method if set)
