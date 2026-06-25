@@ -1,11 +1,16 @@
 """
-Prepare Dolphin GeoTIFFs for MintPy: DATE12, ROI_PAC .rsc sidecars, symlinks, ISCE XML.
+Prepare Dolphin GeoTIFFs for MintPy: DATE12, ROI_PAC .rsc sidecars, symlinks, ISCE XML,
+and geometry file (DEM warped to interferogram grid).
 
 MintPy's read_gdal path does not expose GDAL tags as attributes, so DATE12 must come
 from a ROI_PAC-style sidecar: pair.unw.tif.rsc (WIDTH/LENGTH/DATE12). See MintPy readfile.py.
 
 Bottleneck was one gdal_edit.py subprocess per file; we use rasterio in-process
 and optional parallelism. Default worker count: CPU core count. Override: PREP_FOR_MINTPY_JOBS
+
+Geometry step (create_geometry) runs automatically at the end for each track, writing
+``results/dolphin_T0XX/geometry/geometryGeo.h5``. DEM is discovered via config.yaml →
+paths.dem_dir. Pass --skip-geometry to suppress this step.
 """
 
 from __future__ import annotations
@@ -31,8 +36,13 @@ from insar_workflow.utils.project_config import (  # noqa: E402
     DEFAULT_CONFIG_PATH,
     get_dolphin_config,
     get_dolphin_water_mask_config,
+    get_active_project_root,
     load_project_config,
     sync_mintpy_water_mask_path,
+)
+from insar_workflow.workflows.cslc_dolphin.create_geometry import (
+    resolve_template,
+    build_geometry_h5,
 )
 
 # Parallel workers (I/O + GDAL). Default: logical CPUs from os.cpu_count().
@@ -291,9 +301,71 @@ def prepare_mintpy_water_mask(dolphin_dir: Path) -> Path | None:
     return mask_h5
 
 
+def _find_dem(root: Path) -> Path | None:
+    """Discover DEM file via config.yaml → paths.dem_dir, falling back to data/DEM/."""
+    try:
+        cfg = load_project_config()
+        dem_dir = root / cfg.get("paths", {}).get("dem_dir", "data/DEM")
+    except Exception:
+        dem_dir = root / "data/DEM"
+    candidates = sorted(dem_dir.glob("*.tif")) + sorted(dem_dir.glob("*.dem"))
+    return candidates[0] if candidates else None
+
+
+def create_geometry_for_track(dolphin_dir: Path, *, skip: bool = False) -> Path | None:
+    """
+    Warp the project DEM to the interferogram grid and write
+    ``dolphin_dir/geometry/geometryGeo.h5``.  Idempotent — skips if the file
+    already exists.  Returns the output path, or None if skipped/failed.
+    """
+    geom_h5 = dolphin_dir / "geometry" / "geometryGeo.h5"
+    if skip:
+        return None
+    if geom_h5.is_file():
+        print(f"Geometry already exists, skipping: {geom_h5}")
+        return geom_h5
+
+    root = get_active_project_root()
+    dem = _find_dem(root)
+    if dem is None:
+        print(
+            "WARNING: No DEM found in config paths.dem_dir — skipping geometry creation.\n"
+            "  Run: python3 -m insar_workflow.workflows.cslc_dolphin.create_geometry "
+            "--dem data/DEM/<dem>.tif "
+            f"--template {dolphin_dir / 'unwrapped'} "
+            f"--output {geom_h5}"
+        )
+        return None
+
+    # Prefer unwrapped/, fall back to interferograms/ (before Phase 2 runs)
+    for subdir in ("unwrapped", "interferograms"):
+        candidate = dolphin_dir / subdir
+        if candidate.is_dir() and (list(candidate.glob("*.unw.tif")) or list(candidate.glob("*.int.tif"))):
+            template_dir = candidate
+            break
+    else:
+        print(f"WARNING: No unwrapped/ or interferograms/ under {dolphin_dir} — skipping geometry.")
+        return None
+
+    print(f"Creating geometry: DEM={dem.name}, template={template_dir.name}/ → {geom_h5}")
+    try:
+        template = resolve_template(str(template_dir))
+        build_geometry_h5(dem_path=dem, template_path=template, output_path=geom_h5)
+        print(f"Geometry written: {geom_h5}")
+        return geom_h5
+    except Exception as exc:
+        print(f"WARNING: Geometry creation failed: {exc}")
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate ISCE XMLs for Dolphin GeoTIFFs")
     parser.add_argument("dir", help="Directory containing Dolphin outputs")
+    parser.add_argument(
+        "--skip-geometry",
+        action="store_true",
+        help="Skip automatic geometry/DEM creation (results/dolphin_T0XX/geometry/geometryGeo.h5)",
+    )
     args = parser.parse_args()
 
     search_path = Path(args.dir)
@@ -357,6 +429,9 @@ def main():
         print("All *.unw symlinks have matching *.unw.xml (optional for GeoTIFF-based MintPy).")
 
     print("Done.")
+
+    # --- Geometry: warp DEM to interferogram grid ---
+    create_geometry_for_track(search_path, skip=args.skip_geometry)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,12 @@ from typing import Any, Dict, FrozenSet, List, Optional, Union
 
 import yaml
 
+# Module-level resolved path to CWD/config.yaml.
+# All workflow scripts import this to find the active project root without
+# hard-coding directory names.  Evaluated once at import time (CWD is the
+# project root when you run `python3 -m insar_workflow.workflows.*`).
+DEFAULT_CONFIG_PATH: Path = Path(os.getcwd()) / "config.yaml"
+
 
 def _find_cwd_config() -> Optional[Path]:
     """Return CWD/config.yaml if it exists, else None."""
