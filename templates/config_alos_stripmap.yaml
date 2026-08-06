@@ -1,0 +1,57 @@
+# =============================================================================
+# ALOS-1 stripmap stack template (Workflow 4)
+# Copy relevant sections into your project config.yaml
+# =============================================================================
+
+# Requires unwrapping.method: snaphu or icu (ISCE stack)
+unwrapping:
+  method: snaphu
+
+asf_search_alos:
+  polygon: "POLYGON((<lon_min> <lat_min>,<lon_max> <lat_min>,<lon_max> <lat_max>,<lon_min> <lat_max>,<lon_min> <lat_min>))"
+  start: "2006-01-01T00:00:00Z"
+  end:   "2011-12-31T23:59:59Z"
+
+alos:
+  # Same WKT as asf_search_alos unless omitted (falls back to asf_search_alos)
+  polygon: null
+  date_start: null
+  date_end: null
+  # Comma-separated relative orbits (null = all paths in AOI)
+  paths: 300
+  flight_direction: null   # ASCENDING | DESCENDING | null
+  beam_modes: "FBD"         # one beam mode per stack; queried separately in CMR
+  processing_level: "L1.0"
+  parallel_downloads: 2
+  search_use_cmr: true
+  search_use_rest_api: false
+  inventory_csv: data/raw/alos_inventory.csv
+  data_dir: data/sar/alos
+  slc_dir: data/sar/alos_slc
+  work_dir: results/alos_stack
+  mintpy_dir: results/mintpy_ALOS
+  configs_dir: results/configs
+  # Lat/lon SNWE for stackStripMap -x (south north west east)
+  bbox: "21.948 21.960 -159.363 -159.351"
+  # Optional MintPy/output crop in SNWE. Use a small padding around the AOI.
+  mintpy_bbox: "21.940 21.965 -159.370 -159.335"
+  time_threshold_days: 700
+  baseline_threshold_m: 1500
+  azimuth_looks: 4
+  range_looks: 1
+  filter_strength: 0.5
+  skip_isce_water_mask: true   # skip ISCE SWBD; landcover mask built after run_02
+
+# Land-cover water mask (shared with Dolphin workflow; used upstream for ALOS too)
+dolphin:
+  water_mask:
+    enabled: true
+    landcover_file: "/path/to/landcover.img"
+    water_classes: [0, 20, 21, 22]
+
+mintpy:
+  date_start: null
+  date_end: null
+  network_min_coherence: 0.35
+  compute_cluster: local
+  num_worker: 8

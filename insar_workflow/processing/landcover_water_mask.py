@@ -125,6 +125,65 @@ def summarize_landcover(
     }
 
 
+def write_radar_geometry_landcover_water_mask(
+    lat_rdr: Path,
+    lon_rdr: Path,
+    landcover_path: Path,
+    output_rdr: Path,
+    water_classes: Sequence[int],
+) -> Path:
+    """
+    Sample land-cover classes onto an ISCE lat/lon radar grid and write ENVI mask.
+
+    Output follows MintPy/ISCE convention: 1 = land (valid), 0 = water (masked).
+    """
+    lat_ds = gdal.Open(str(lat_rdr))
+    lon_ds = gdal.Open(str(lon_rdr))
+    lc_ds = gdal.Open(str(landcover_path))
+    if lat_ds is None or lon_ds is None or lc_ds is None:
+        raise FileNotFoundError(
+            "Missing radar geometry or landcover: %s, %s, %s"
+            % (lat_rdr, lon_rdr, landcover_path)
+        )
+
+    lat = lat_ds.ReadAsArray()
+    lon = lon_ds.ReadAsArray()
+    src_srs = osr.SpatialReference(wkt=lc_ds.GetProjection())
+    wgs84 = osr.SpatialReference()
+    wgs84.ImportFromEPSG(4326)
+    src_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    transform = osr.CoordinateTransformation(wgs84, src_srs)
+    xy = np.array(
+        transform.TransformPoints(np.column_stack([lon.ravel(), lat.ravel()]))
+    )[:, :2]
+    x = xy[:, 0].reshape(lat.shape)
+    y = xy[:, 1].reshape(lat.shape)
+
+    inv = gdal.InvGeoTransform(lc_ds.GetGeoTransform())
+    px = (inv[0] + inv[1] * x + inv[2] * y).astype(int)
+    py = (inv[3] + inv[4] * x + inv[5] * y).astype(int)
+    valid = (px >= 0) & (py >= 0) & (px < lc_ds.RasterXSize) & (py < lc_ds.RasterYSize)
+
+    landcover = np.zeros(lat.shape, dtype=np.int16)
+    if np.any(valid):
+        r0, r1 = int(py[valid].min()), int(py[valid].max()) + 1
+        c0, c1 = int(px[valid].min()), int(px[valid].max()) + 1
+        block = lc_ds.GetRasterBand(1).ReadAsArray(c0, r0, c1 - c0, r1 - r0)
+        landcover[valid] = block[py[valid] - r0, px[valid] - c0]
+
+    land = landcover_array_to_water_mask(landcover, water_classes)
+    land[~valid] = 0
+
+    output_rdr.parent.mkdir(parents=True, exist_ok=True)
+    ds_out = gdal.GetDriverByName("ENVI").Create(
+        str(output_rdr), land.shape[1], land.shape[0], 1, gdal.GDT_Byte)
+    ds_out.GetRasterBand(1).WriteArray(land)
+    ds_out.FlushCache()
+    ds_out = None
+    return output_rdr
+
+
 def sample_landcover_at_points(
     landcover_path: Path,
     points: Iterable[Tuple[float, float, int, str]],

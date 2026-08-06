@@ -78,6 +78,40 @@ For interactive extraction in QGIS Python console:
 exec(open("/path/to/qgis_click_timeseries_tool.py").read())
 ```
 
+### 5. (Alternative) Per-Granule Remote Extraction — No Download, No Zarr
+
+Steps 1-4 above assume you want the full displacement field: download every granule
+(~300-400 MB each), stitch, and build a Zarr stack. If you only need a time series at a
+handful of points — GNSS validation, a few wells, a subsidence bowl — skip local storage
+entirely and read each granule's points directly over HTTP:
+
+```bash
+python3 -m insar_workflow.workflows.disp_opera.extract_points_remote \
+    --config config_disp.yaml --points-csv points.csv --window 8
+```
+
+`points.csv` needs `name,lon,lat` columns and an optional `reference_vel_mm_yr` column
+(e.g. GNSS/MIDAS vertical rates) to get automatic RMSE/bias validation. Each granule is
+opened with a bearer-token HTTP range-reader (`RangeReader`/`open_remote_dataset`), so
+h5netcdf only pulls the chunks under your points — nothing is written to disk per granule.
+`--window N` (default 8, i.e. a 17x17-pixel/~510 m box) takes a `recommended_mask`-filtered
+robust median instead of the nearest single pixel; **use a window** — nearest-pixel
+extraction is dominated by per-pixel decorrelation/unwrapping noise (see the module
+docstring for a real validated before/after: 7.4 mm/yr RMSE at window=0 vs 5.7-6.9 mm/yr
+windowed, against GNSS truth of ~1 mm/yr — better, but still not a substitute for a proper
+reference-point tie, tropospheric correction, and SBAS/MintPy time-series inversion if you
+need InSAR-grade absolute velocities).
+
+Requires the same `~/.netrc` credentials as step 1, plus `earthaccess` (an additional
+dependency of this module only — the bulk-download path uses `asf_search.ASFSession`
+instead, which has not been verified against manual byte-range requests).
+
+Resumable: interrupted runs pick back up from `remote_checkpoint.csv` in the output
+directory. Outputs land in `<processing.output_dir>/remote_extraction/` by default
+(override with `--out-dir`): `remote_checkpoint.csv` (raw per-granule rows),
+`remote_points.csv` (reference-chained cumulative LOS per point), `remote_results.json`
+(velocities + optional validation).
+
 ## Notes
 
 - **Temporal reference**: DISP granules store cumulative displacement relative to their own reference date. `process_opera_disp_stack.py` re-references to `processing.reference_date`.

@@ -18,6 +18,7 @@ Install once. Use from any project directory.
 | **1** | **SLC Stack** | Raw Sentinel-1 L0/L1 (SLC) | ISCE2 + SNAPHU | Full control, custom baselines, legacy compatibility |
 | **2** | **CSLC / Dolphin** | OPERA CSLC (L2) | Dolphin + MintPy | High-resolution phase linking, modern cloud-native approach |
 | **3** | **OPERA DISP** | OPERA DISP-S1 (L3) | Post-processing only | Instant time-series, low compute, analyzing finished products |
+| **4** | **ALOS-1 stripmap** | ALOS PALSAR L1.0 (ASF) | ISCE2 stackStripMap + MintPy | L-band legacy stacks (~2007–2011), complements Sentinel-1 |
 
 ---
 
@@ -256,6 +257,22 @@ Then click the map canvas. Set `PYTHON_EXE` in that script to your analysis envi
 (e.g. `.../envs/isce/bin/python3`) since QGIS' built-in Python may not include
 `xarray`/`pandas`.
 
+### 2c. Alternative: Per-Granule Remote Extraction (No Download)
+
+If you only need a time series at a handful of points (GNSS validation, a few wells), skip
+steps 1-2 entirely — no download, no Zarr stack. Each granule is opened with a bearer-token
+HTTP range-reader, so only the pixels under your points are ever pulled over the wire:
+```bash
+python3 -m insar_workflow.workflows.disp_opera.extract_points_remote \
+    --config config_disp.yaml --points-csv points.csv --window 8
+```
+`points.csv`: `name,lon,lat` (+ optional `reference_vel_mm_yr` for automatic validation).
+Use `--window N` (default 8, a coherence-masked robust-median box) rather than `--window 0`
+(nearest pixel) — see `docs/workflow_disp_opera.md` for a validated before/after and why
+this still isn't a substitute for a proper InSAR time-series pipeline when you need
+absolute-velocity accuracy. Resumable via a checkpoint CSV; needs `earthaccess` + the same
+`~/.netrc` credentials as step 1. Full detail: `docs/workflow_disp_opera.md`.
+
 ---
 
 ## Key Design Decisions
@@ -267,6 +284,26 @@ Then click the map canvas. Set `PYTHON_EXE` in that script to your analysis envi
   once in `config.yaml`; all downstream scripts respect it.
 - **Split-GPU by default**: phase linking (GPU) and SNAPHU unwrapping (CPU) run as separate
   subprocesses so VRAM is released between steps.
+
+---
+
+## Workflow 4: ALOS-1 stripmap (ISCE2 + MintPy)
+
+L-band ALOS PALSAR L1.0 from ASF → ISCE2 `stackStripMap` → MintPy. See
+`docs/workflow_alos_stripmap.md` and `templates/config_alos_stripmap.yaml`.
+
+```bash
+insar-get-dem
+insar-search-alos          # CMR bbox search → data/raw/alos_inventory.csv
+insar-download-alos
+insar-setup-alos --unpack
+bash results/configs/run_alos_isce.sh
+insar-prep-mintpy-alos
+cd results/mintpy_ALOS && smallbaselineApp.py ../configs/mintpy_config_ALOS.txt -r -d
+```
+
+Set `alos.paths` to a single relative orbit and `alos.beam_modes: FBD` (or FBS) for one
+coherent stack. ASF param-API search often times out; use `search_use_cmr: true` (default).
 
 ---
 

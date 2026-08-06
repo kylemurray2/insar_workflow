@@ -30,6 +30,8 @@ dependencies = [
     "zarr",
     "netCDF4",
     "tqdm",
+    "h5netcdf",
+    "earthaccess",
 ]
 
 [project.optional-dependencies]
@@ -47,4 +49,10 @@ insar-setup-isce      = "insar_workflow.workflows.slc_isce.setup_stack:main"
 insar-download-cslc   = "insar_workflow.workflows.cslc_dolphin.download_cslc_stack:main"
 insar-download-disp   = "insar_workflow.workflows.disp_opera.download_opera_disp:main"
 insar-process-disp    = "insar_workflow.workflows.disp_opera.process_opera_disp_stack:main"
+insar-extract-disp-points-remote = "insar_workflow.workflows.disp_opera.extract_points_remote:main"
 insar-get-dem         = "insar_workflow.common.get_dem:main"
+insar-search-alos     = "insar_workflow.workflows.alos_stripmap.search_alos:main"
+insar-download-alos   = "insar_workflow.workflows.alos_stripmap.download_alos:main"
+insar-setup-alos      = "insar_workflow.workflows.alos_stripmap.setup_stack:main"
+insar-prep-mintpy-alos = "insar_workflow.workflows.alos_stripmap.prep_for_mintpy:main"
+insar-build-alos-water-mask = "insar_workflow.workflows.alos_stripmap.build_alos_water_mask:main"

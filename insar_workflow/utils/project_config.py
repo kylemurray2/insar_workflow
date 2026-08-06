@@ -190,6 +190,21 @@ def get_mintpy_config(config_dict: Optional[Dict[str, Any]] = None) -> Dict[str,
     return dict((config_dict or load_project_config()).get("mintpy") or {})
 
 
+def get_alos_config(config_dict: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """ALOS-1 stripmap stack options from ``alos:`` block in config.yaml."""
+    cfg = config_dict if config_dict is not None else load_project_config()
+    alos = dict(cfg.get("alos") or {})
+    alos.setdefault("data_dir", "data/sar/alos")
+    alos.setdefault("slc_dir", "data/sar/alos_slc")
+    alos.setdefault("work_dir", "results/alos_stack")
+    alos.setdefault("mintpy_dir", "results/mintpy_ALOS")
+    alos.setdefault("configs_dir", "results/configs")
+    alos.setdefault("inventory_csv", "data/raw/alos_inventory.csv")
+    alos.setdefault("beam_modes", ["FBS", "FBD"])
+    alos.setdefault("parallel_downloads", 2)
+    return alos
+
+
 def get_isce_config(config_dict: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """ISCE stack options: `isce` block plus any non-Dolphin keys from legacy `processing`."""
     cfg = config_dict if config_dict is not None else load_project_config()
